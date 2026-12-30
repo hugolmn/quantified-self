@@ -96,7 +96,7 @@ def build(garmin_path: Path, activity_path: Path, out_path: Path,
         )
         for name, extractor in EXTRA_EXTRACTORS.items():
             if extra and extra.get(name):
-                counts.update(extractor(Path(extra[name]), con))
+                counts.update(extractor(extra[name], con))
         _meta(con, counts)
         con.commit()
         con.execute("VACUUM")
@@ -284,7 +284,8 @@ def _meta(con: sqlite3.Connection, counts: dict) -> None:
 # Each extractor takes a raw source file (downloaded from Drive/Sheets by
 # the daily job into data/raw/) and writes aggregate tables only.
 
-def _anki(path: Path, con: sqlite3.Connection) -> dict:
+def _anki(path, con: sqlite3.Connection) -> dict:
+    path = Path(path)
     src = _ro(path)
     decks = {row[0]: row[1].replace("\x1f", "::")
              for row in src.execute("SELECT id, name FROM decks")}
@@ -346,7 +347,8 @@ def _anki(path: Path, con: sqlite3.Connection) -> dict:
             "anki_hsk_cumulative": len(cumulative)}
 
 
-def _podcast(path: Path, con: sqlite3.Connection) -> dict:
+def _podcast(path, con: sqlite3.Connection) -> dict:
+    path = Path(path)
     import zipfile
     with zipfile.ZipFile(path) as archive:
         payload = archive.read("podcastAddict.db")
@@ -395,7 +397,8 @@ def _duration_hours(duration) -> float | None:
     return None
 
 
-def _msp(path: Path, con: sqlite3.Connection) -> dict:
+def _msp(path, con: sqlite3.Connection) -> dict:
+    path = Path(path)
     import csv
     con.execute("CREATE TABLE msp_dividends (date TEXT, symbol TEXT, name TEXT,"
                 " amount REAL, currency TEXT, portfolio TEXT)")
@@ -418,9 +421,9 @@ def _msp(path: Path, con: sqlite3.Connection) -> dict:
     return {"msp_dividends": len(rows)}
 
 
-def _sheet_trips(path: Path, con: sqlite3.Connection, table: str,
+def _sheet_trips(path, con: sqlite3.Connection, table: str,
                  columns: list[str]) -> dict:
-    values = json.loads(path.read_text(encoding="utf-8"))["values"]
+    values = json.loads(Path(path).read_text(encoding="utf-8"))["values"]
     header, body = values[0], values[1:]
     index = {name: header.index(name) for name in columns}
     con.execute(f"CREATE TABLE {table} ({', '.join(columns)})")
@@ -439,44 +442,53 @@ def _sheet_trips(path: Path, con: sqlite3.Connection, table: str,
     return {table: len(rows)}
 
 
-def _car(path: Path, con: sqlite3.Connection) -> dict:
+def _car(paths, con: sqlite3.Connection) -> dict:
     import csv
-    lines = path.read_text(encoding="utf-8").splitlines()
-    start = next(i for i, line in enumerate(lines) if '"## Log"' in line)
-    reader = csv.DictReader(lines[start + 1:])
-    entries = []
-    for row in reader:
-        if not row.get("Data") or row["Data"].startswith("##"):
-            break
-        try:
-            entries.append({
-                "date": row["Data"][:10],
-                "odo_km": float(row["Odo (km)"]),
-                "fuel_l": float(row["Fuel (litres)"]),
-                "full": row["Full"],
-                "price": float(row["Price (optional)"] or 0) or None,
-            })
-        except (TypeError, ValueError):
-            continue
-    entries.sort(key=lambda e: e["odo_km"])
-    con.execute("CREATE TABLE car_fuel (date TEXT, odo_km REAL, fuel_l REAL,"
-                " full TEXT, price REAL, distance_km REAL,"
+    con.execute("CREATE TABLE car_fuel (vehicle TEXT, date TEXT, odo_km REAL,"
+                " fuel_l REAL, full TEXT, price REAL, distance_km REAL,"
                 " consumption_l100 REAL, carbon_kg REAL)")
-    rows = []
-    previous = None
-    for entry in entries:
-        distance = entry["odo_km"] - previous["odo_km"] if previous else None
-        consumption = (entry["fuel_l"] / distance * 100
-                       if distance and distance > 0 else None)
-        # 2.28 kg CO2 per litre of gasoline, halved for load factor,
-        # as in the original Carbon Footprint page.
-        carbon = entry["fuel_l"] * 2.28 / 2
-        rows.append((entry["date"], entry["odo_km"], entry["fuel_l"],
-                     entry["full"], entry["price"], distance,
-                     consumption, carbon))
-        previous = entry
-    con.executemany("INSERT INTO car_fuel VALUES (?,?,?,?,?,?,?,?)", rows)
-    return {"car_fuel": len(rows)}
+    total = 0
+    for path in paths if isinstance(paths, (list, tuple)) else [paths]:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        vehicle = Path(path).stem
+        for i, line in enumerate(lines):
+            if '"## Vehicle"' in line and i + 2 < len(lines):
+                fields = next(csv.reader([lines[i + 2]]))
+                if fields and fields[0]:
+                    vehicle = fields[0]
+                break
+        start = next(i for i, line in enumerate(lines) if '"## Log"' in line)
+        reader = csv.DictReader(lines[start + 1:])
+        entries = []
+        for row in reader:
+            if not row.get("Data") or row["Data"].startswith("##"):
+                break
+            try:
+                entries.append({
+                    "date": row["Data"][:10],
+                    "odo_km": float(row["Odo (km)"]),
+                    "fuel_l": float(row["Fuel (litres)"]),
+                    "full": row["Full"],
+                    "price": float(row["Price (optional)"] or 0) or None,
+                })
+            except (TypeError, ValueError):
+                continue
+        entries.sort(key=lambda e: e["odo_km"])
+        previous = None
+        for entry in entries:
+            distance = entry["odo_km"] - previous["odo_km"] if previous else None
+            consumption = (entry["fuel_l"] / distance * 100
+                           if distance and distance > 0 else None)
+            # 2.28 kg CO2 per litre of gasoline, halved for load factor,
+            # as in the original Carbon Footprint page.
+            carbon = entry["fuel_l"] * 2.28 / 2
+            con.execute("INSERT INTO car_fuel VALUES (?,?,?,?,?,?,?,?,?)",
+                        (vehicle, entry["date"], entry["odo_km"],
+                         entry["fuel_l"], entry["full"], entry["price"],
+                         distance, consumption, carbon))
+            total += 1
+            previous = entry
+    return {"car_fuel": total}
 
 EXTRA_EXTRACTORS = {
     "anki": _anki,
@@ -500,7 +512,10 @@ def main(argv=None) -> int:
     parser.add_argument("--activity", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     for name in EXTRA_EXTRACTORS:
-        parser.add_argument(f"--{name}", type=Path, default=None)
+        if name == "car":
+            parser.add_argument("--car", type=Path, nargs="+", default=None)
+        else:
+            parser.add_argument(f"--{name}", type=Path, default=None)
     args = parser.parse_args(argv)
     extra = {name: getattr(args, name) for name in EXTRA_EXTRACTORS}
     counts = build(args.garmin, args.activity, args.out, extra=extra)
