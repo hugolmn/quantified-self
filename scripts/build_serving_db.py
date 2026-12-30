@@ -298,6 +298,20 @@ def _meta(con: sqlite3.Connection, counts: dict) -> None:
 
 def _anki(path, con: sqlite3.Connection) -> dict:
     path = Path(path)
+    # AnkiDroid automatic backups / collection exports are zip archives
+    # (.colpkg/.apkg) containing collection.anki2; accept them directly
+    # so a folder sync of the backups directory needs no unpacking.
+    import zipfile
+    tmp = None
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            names = [n for n in archive.namelist()
+                     if n.endswith("collection.anki2")]
+            if not names:
+                raise ValueError(f"no collection.anki2 inside {path}")
+            tmp = Path(tempfile.mkstemp(suffix=".anki2")[1])
+            tmp.write_bytes(archive.read(names[0]))
+        path = tmp
     src = _ro(path)
     decks = {row[0]: row[1].replace("\x1f", "::")
              for row in src.execute("SELECT id, name FROM decks")}
@@ -355,6 +369,8 @@ def _anki(path, con: sqlite3.Connection) -> dict:
     con.executemany("INSERT INTO anki_hsk_cumulative VALUES (?,?,?)",
                     [(d, h, n) for (d, h), n in sorted(cumulative.items())])
     src.close()
+    if tmp is not None:
+        tmp.unlink(missing_ok=True)
     return {"anki_daily": len(daily), "anki_hsk_progress": len(progress),
             "anki_hsk_cumulative": len(cumulative)}
 
