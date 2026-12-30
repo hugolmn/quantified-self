@@ -296,6 +296,21 @@ def _meta(con: sqlite3.Connection, counts: dict) -> None:
 # Each extractor takes a raw source file (downloaded from Drive/Sheets by
 # the daily job into data/raw/) and writes aggregate tables only.
 
+def _unzstd(payload: bytes) -> bytes:
+    """Decompress zstd bytes (stdlib if present, else the zstd CLI)."""
+    try:
+        from compression import zstd
+        return zstd.decompress(payload)
+    except ImportError:
+        pass
+    import subprocess
+    result = subprocess.run(
+        ["zstd", "-d", "-c", "-q"], input=payload, capture_output=True)
+    if result.returncode != 0:
+        raise ValueError("zstd decompression of Anki database failed")
+    return result.stdout
+
+
 def _anki(path, con: sqlite3.Connection) -> dict:
     path = Path(path)
     # AnkiDroid automatic backups / collection exports are zip archives
@@ -305,12 +320,18 @@ def _anki(path, con: sqlite3.Connection) -> dict:
     tmp = None
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as archive:
-            names = [n for n in archive.namelist()
-                     if n.endswith("collection.anki2")]
-            if not names:
-                raise ValueError(f"no collection.anki2 inside {path}")
+            names = archive.namelist()
+            # New exports: collection.anki21b is the real database,
+            # zstd-compressed; collection.anki2 beside it is a legacy
+            # dummy. Older exports only carry collection.anki2.
+            if "collection.anki21b" in names:
+                payload = _unzstd(archive.read("collection.anki21b"))
+            elif "collection.anki2" in names:
+                payload = archive.read("collection.anki2")
+            else:
+                raise ValueError(f"no Anki database inside {path}")
             tmp = Path(tempfile.mkstemp(suffix=".anki2")[1])
-            tmp.write_bytes(archive.read(names[0]))
+            tmp.write_bytes(payload)
         path = tmp
     src = _ro(path)
     decks = {row[0]: row[1].replace("\x1f", "::")
