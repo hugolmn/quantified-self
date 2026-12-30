@@ -4,14 +4,16 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from utils import PRIMARY, freshness_caption, load_css, query
+from utils import PRIMARY, WATCH_START, freshness_caption, load_css, query
 
 st.set_page_config(layout="wide")
 load_css()
 st.title("Sleep")
 freshness_caption("sleep")
+st.caption(f"Continuous watch wear since {WATCH_START}")
 
-sleep = query("SELECT * FROM sleep_night ORDER BY date")
+sleep = query(
+    f"SELECT * FROM sleep_night WHERE date >= '{WATCH_START}' ORDER BY date")
 sleep["date"] = pd.to_datetime(sleep.date)
 sleep["duration_h"] = sleep.sleep_seconds / 3600
 

@@ -4,7 +4,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from utils import PRIMARY, SECONDARY, freshness_caption, load_css, query
+from utils import PRIMARY, SECONDARY, WATCH_START, freshness_caption, load_css, query
 
 st.set_page_config(layout="wide")
 load_css()
@@ -14,11 +14,12 @@ freshness_caption("garmin_daily")
 st.header("Resting Heart Rate (RHR)")
 rhr = query(
     "SELECT date, hr_resting AS resting_heart_rate FROM daily_garmin"
-    " WHERE hr_resting IS NOT NULL ORDER BY date"
+    f" WHERE hr_resting IS NOT NULL AND date >= '{WATCH_START}' ORDER BY date"
 )
 rhr["date"] = pd.to_datetime(rhr.date)
 st.write(
-    f"{len(rhr)} days of data collected. RHR is calculated using the "
+    f"{len(rhr)} days since {WATCH_START} (continuous watch wear). "
+    "RHR is calculated using the "
     "lowest 30 minute average in a 24 hour period."
 )
 

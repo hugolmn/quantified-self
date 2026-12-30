@@ -20,6 +20,10 @@ import streamlit as st
 PRIMARY = "#3B97F3"
 SECONDARY = "#F27716"
 SERVING_FILE = "qs-serving.sqlite.gz"
+# First day of continuous watch wear (resting HR + stress + sleep score,
+# no HR gaps since). Earlier Garmin data is sporadic; Garmin charts
+# start here. Identified from coverage, 30/12/2026.
+WATCH_START = "2022-08-26"
 DRIVE_SCOPE = ["https://www.googleapis.com/auth/drive.readonly"]
 
 
