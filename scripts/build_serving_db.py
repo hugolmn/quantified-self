@@ -27,8 +27,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_VERSION = "1"
-# Connected-scale readings below this are Hugo's wife, not Hugo
-# (Hugo, 30/12/2026): dropped from every serving table.
+# Connected-scale readings below this belong to another household
+# member: dropped from every serving table.
 MIN_WEIGHT_KG = 55.0
 
 # Extra daily fields parsed from the resume-jour raw JSON, mapped to
@@ -457,7 +457,7 @@ def _msp(path, con: sqlite3.Connection) -> dict:
             if row.get("Type") != "Dividend" or not row.get("Transaction Date"):
                 continue
             if row.get("Portfolio") == "Kelly":
-                continue  # someone else's portfolio, not Hugo's
+                continue  # not the owner's portfolio
             try:
                 amount = float(row["Shares Owned"])
             except (TypeError, ValueError):
