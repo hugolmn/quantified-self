@@ -27,6 +27,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_VERSION = "1"
+# Connected-scale readings below this are Hugo's wife, not Hugo
+# (Hugo, 30/12/2026): dropped from every serving table.
+MIN_WEIGHT_KG = 55.0
 
 # Extra daily fields parsed from the resume-jour raw JSON, mapped to
 # serving column names. Identifiers (userProfileId, uuid, ...) are
@@ -94,6 +97,15 @@ def build(garmin_path: Path, activity_path: Path, out_path: Path,
             "SELECT date, source, steps, distance_m, sleep_seconds, weight_kg"
             " FROM source_daily ORDER BY date, source",
         )
+        for table, source_col in (("daily_consolidated", "weight_source"),
+                                  ("source_daily", None),
+                                  ("daily_garmin", None)):
+            con.execute(
+                f"UPDATE {table} SET weight_kg = NULL"
+                + (f", {source_col} = NULL" if source_col else "")
+                + " WHERE weight_kg < ?",
+                (MIN_WEIGHT_KG,),
+            )
         for name, extractor in EXTRA_EXTRACTORS.items():
             if extra and extra.get(name):
                 counts.update(extractor(extra[name], con))
