@@ -1,123 +1,77 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
-import altair as alt
-import datetime
+"""Sleep page: duration, stages, score and sleep stress (Garmin)."""
 
-from utils import load_css, get_garmin_data
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+from utils import PRIMARY, freshness_caption, load_css, query
 
 st.set_page_config(layout="wide")
 load_css()
+st.title("Sleep")
+freshness_caption("sleep")
 
-def get_sleep_data():
-    df = get_garmin_data("""SELECT * FROM sleep""")
-    df = df.assign(
-        date=pd.to_datetime(df.date, utc=True).dt.tz_convert('Europe/Paris'),
-        sleep_end=pd.to_datetime(df.sleep_end, utc=True).dt.tz_convert('Europe/Paris'),
-        sleep_start=pd.to_datetime(df.sleep_start, utc=True).dt.tz_convert('Europe/Paris'),
-        sleep_duration=pd.to_datetime(df.sleep_time_seconds, unit='s')
+sleep = query("SELECT * FROM sleep_night ORDER BY date")
+sleep["date"] = pd.to_datetime(sleep.date)
+sleep["duration_h"] = sleep.sleep_seconds / 3600
 
+recent = sleep[sleep.date > sleep.date.max() - pd.Timedelta(days=365)]
+for (label, frame), col in zip(
+    [("Last year duration", recent), ("All time duration", sleep)],
+    st.columns(2),
+):
+    col.metric(label, f"{frame.duration_h.mean():.2f} h")
+for (label, frame), col in zip(
+    [("Last year score", recent), ("All time score", sleep)],
+    st.columns(2),
+):
+    col.metric(label, f"{frame.score.mean():.0f}")
+
+st.header("Duration vs sleep stress")
+chart = (
+    alt.Chart(sleep.dropna(subset=["avg_stress", "score"]))
+    .mark_point()
+    .encode(
+        x=alt.X("duration_h:Q", title="Sleep Duration (h)",
+                scale=alt.Scale(zero=False)),
+        y=alt.Y("avg_stress:Q", title="Average Sleep Stress",
+                scale=alt.Scale(zero=False)),
+        color=alt.Color("score:Q", title="Sleep Score",
+                        scale=alt.Scale(scheme="viridis"),
+                        legend=alt.Legend(orient="top")),
+        tooltip=["date", alt.Tooltip("duration_h:Q", format=".2f"),
+                 "avg_stress", "score"],
     )
-    df = df.assign(
-        day_of_week=df.date.dt.day_name(),
+    .interactive(bind_y=False, bind_x=False)
+)
+st.altair_chart(chart, width="stretch", theme="streamlit")
+
+st.header("Sleep stages (monthly mean)")
+stages = sleep.assign(month=sleep.date.dt.to_period("M").dt.to_timestamp())
+monthly = (
+    stages.groupby("month")[["deep_seconds", "light_seconds",
+                             "rem_seconds", "awake_seconds"]]
+    .mean()
+    .div(3600)
+    .reset_index()
+    .melt("month", var_name="stage", value_name="hours")
+)
+monthly["stage"] = monthly.stage.str.replace("_seconds", "").str.title()
+stage_chart = (
+    alt.Chart(monthly)
+    .mark_area(opacity=0.85)
+    .encode(
+        x=alt.X("month:T", title=""),
+        y=alt.Y("hours:Q", title="Hours", stack="zero"),
+        color=alt.Color(
+            "stage:N", title="Stage",
+            scale=alt.Scale(
+                domain=["Deep", "Light", "Rem", "Awake"],
+                range=["#004ba0", PRIMARY, "#ac06bc", "#ed79d5"],
+            ),
+            legend=alt.Legend(orient="top"),
+        ),
+        tooltip=["month", "stage", alt.Tooltip("hours:Q", format=".2f")],
     )
-    return df
-
-def get_sleep_levels_data():
-    df = get_garmin_data("""SELECT * FROM sleep_levels""")
-    df = df.assign(
-        level_start=pd.to_datetime(df.level_start, utc=True).dt.tz_convert('Europe/Paris'),
-        level_end=pd.to_datetime(df.level_end, utc=True).dt.tz_convert('Europe/Paris'),
-    )
-
-    df = df.assign(activity_level=df.activity_level.map({
-            0: 'Deep Sleep',
-            1: 'Light Sleep',
-            2: 'REM',
-            3: 'Awake',
-        })
-    )
-
-    return df
-
-st.title('Sleep')
-
-sleep = get_sleep_data()
-
-chart = alt.Chart(sleep).mark_point().encode(
-    x=alt.X(
-        'utchoursminutesseconds(sleep_duration)',
-        title='Sleep Duration'
-    ),
-    y=alt.Y(
-        'avg_sleep_stress:Q',
-        title='Average Sleep Stress',
-        scale=alt.Scale(zero=False)
-    ),
-    color=alt.Color(
-        'sleep_score:Q',
-        scale=alt.Scale(scheme='viridis'),
-        legend=alt.Legend(orient='top')
-    ),
-    tooltip=[
-        alt.Tooltip('date:T', title='Date'),
-        # alt.Tooltip('utchoursminutesseconds(sleep_duration)', title='Sleep duration'),
-        alt.Tooltip('avg_sleep_stress:Q', title='Average Sleep Stress', format='.0f'),
-        alt.Tooltip('sleep_score:Q', title='Sleep Score'),
-    ]
-).interactive(bind_y=False, bind_x=False)
-
-st.altair_chart(chart, use_container_width=True, theme='streamlit')
-
-# st.header('Sleep activity levels')
-# sleep_levels = get_sleep_levels_data()
-
-# set_same_day_for_all = (lambda dt: 
-#     dt.replace(year=2022, month=8, day=1) 
-#     if dt.hour > 12 
-#     else dt.replace(year=2022, month=8, day=2)
-# )
-
-# sleep_levels = sleep_levels.assign(
-#     level_start = sleep_levels.level_start.apply(set_same_day_for_all),
-#     level_end = sleep_levels.level_end.apply(set_same_day_for_all)
-# )
-
-# chart = alt.Chart(sleep_levels).mark_bar().encode(
-#     y=alt.Y(
-#         'yearmonthdatehoursminutesseconds(level_start):T',
-#         axis=alt.Axis(
-#             format='%H:%M',
-#             title='Time'
-#         )
-#     ),
-#     y2=alt.Y2(
-#         'yearmonthdatehoursminutesseconds(level_end):T',
-#     ),
-#     x=alt.X('date'),
-#     color=alt.Color(
-#         'activity_level',
-#         title='Activity Level',
-#         scale=alt.Scale(
-#             domain=[
-#                 'Deep Sleep',
-#                 'Light Sleep',
-#                 'REM',
-#                 'Awake'
-#             ],
-#             range=[
-#                 '#004ba0',
-#                 '#1976d2',
-#                 '#ac06bc',
-#                 '#ed79d5',
-#             ]
-#         )
-#     ),
-#     tooltip=[
-#         alt.Tooltip('date'),
-#         alt.Tooltip('hoursminutes(level_start):T', title='Level Start'),
-#         alt.Tooltip('hoursminutes(level_end):T', title='Level End'),
-#         alt.Tooltip('activity_level', title='Activity Level'),
-#     ]
-# )
-# st.altair_chart(chart, use_container_width=True, theme='streamlit')
+)
+st.altair_chart(stage_chart, width="stretch", theme="streamlit")

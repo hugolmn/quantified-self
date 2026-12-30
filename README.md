@@ -71,15 +71,35 @@ All the apps I want to collect data from have a backup function. Some of them ca
 
 > Note: even though most Android apps write backup files on Google Drive, these files are hidden from the user and complex to access ([see here](https://stackoverflow.com/questions/22832104/how-can-i-see-hidden-app-data-in-google-drive)).
 
-## From APIs
-I chose [Google Cloud Functions](https://cloud.google.com/functions) to deploy the code that will run on a schedule to collect data through the Garmin API.
+## Serving data (2026 revival)
 
-Cloud Functions are free within certain limits: maximum 2 million invocations, 400 000 GB-seconds, 200 000 GHz-seconds of compute time and 5GB of outbound trafic per month. In other words, this is equivalent to 55 hours of compute on 1 vCPU with 2GB of memory. 
+The original design collected Garmin data with Google Cloud Functions
+into CockroachDB, and read phone-app backups (Anki, Podcast Addict,
+Zero, My Stock Portfolio) from Google Drive at page load. Collectors
+stopped in January 2024.
 
-In practice, most Cloud Functions can run on .167 vCPU and 256MB of memory, then the Free Tier is providing almost 2 weeks of compute 24/7. The typical workflow here will be scheduled run of API calls once a day. It will be well within the allocation of the Free Tier.
+Since December 2026 the Garmin archive is the source of truth: raw
+files plus a full SQLite database, updated daily through the official
+Garmin API, with a multi-source consolidated daily table (Withings,
+Xiaomi, Garmin, Google Fit, provenance per value). A small serving
+SQLite database (`qs-serving.sqlite.gz`, about 2 MB) is built from
+those archives by `scripts/build_serving_db.py`, stored on Google
+Drive, and downloaded by the Streamlit app at cold start. There is no
+database server and no per-query cost; CockroachDB and the Cloud
+Functions collectors are retired (code kept in `google_cloud_functions/`
+for history).
+
+The serving database holds aggregate tables for every source: Garmin
+and Fit (daily, sleep, hourly HR/stress, activities), Anki (daily
+reviews per deck, HSK progress), Podcast Addict (listened episodes),
+My Stock Portfolio (dividends), Train and Plane trips, and the Fuelio
+car fuel log. Each source carries its data-through date in a `sources`
+table, shown on its page: Anki and Podcast Addict depend on phone
+Autosync backups, so their dates reflect the last backup. Fasting
+(Zero) is parked.
 
 ## Streamlit App
-I use streamlit to build my [app](https://hugolmn-quantified-self-streamlit-app-75audf.streamlitapp.com/). 
+I use streamlit to build my [app](https://hugolmn-quantified-self-streamlit-app-75audf.streamlit.app/).
 
 Why streamlit?
 - No infrastructure to manage.
@@ -92,4 +112,3 @@ Why streamlit?
 ![Diagram for phone data](docs/diagram/phone_data_flow.png)
 ### Garmin Data Flow
 ![Diagram for Garmin data](docs/diagram/garmin_data_flow.png)
-

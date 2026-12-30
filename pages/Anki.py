@@ -1,126 +1,66 @@
-import os
+"""Anki page: reviews per deck and HSK progress (serving aggregates)."""
+
+import altair as alt
 import pandas as pd
 import streamlit as st
-import altair as alt
-import sqlite3
-from utils import find_file_id, download_file, load_css
+
+from utils import PRIMARY, freshness_caption, load_css, query
 
 st.set_page_config(layout="wide")
 load_css()
-
-
-@st.cache_data(ttl=60 * 60 * 12)
-def get_anki_db():
-    file_id = find_file_id("name contains 'collection.anki2'")[0]["id"]
-    file = download_file(file_id=file_id)
-    return file
-
-
-def load_anki() -> sqlite3.Connection:
-    # Download db from google drive
-    anki_db = get_anki_db()
-
-    # Create data folder if not already existing
-    if not os.path.exists("data"):
-        os.makedirs("data")
-
-    # Write anki.db file from BytesIO buffer
-    with open(os.path.join("data", "anki.db"), "wb") as anki_file:
-        anki_file.write(anki_db.getbuffer())
-
-    # Create connection to anki.db using sqlite
-    con = sqlite3.connect(os.path.join("data", "anki.db"))
-
-    return con
-
-
-anki_con = load_anki()
-
 st.title("Anki")
+freshness_caption("anki")
+st.write("Anki is an app I use every day to learn Chinese vocabulary.")
 
-# Loading cards
-cards = pd.read_sql("SELECT * FROM cards", anki_con)
-# Loading notes
-notes = pd.read_sql("SELECT * FROM notes", anki_con)
-# Loading revlog
-revlog = pd.read_sql("SELECT * FROM revlog", anki_con)
-revlog["id"] = pd.to_datetime(revlog.id, unit="ms", utc=True).dt.tz_convert(
-    "Europe/Paris"
-)
-# Loading decks
-decks = pd.read_json(pd.read_sql("SELECT * FROM col", anki_con).decks[0]).T
+daily = query("SELECT date, deck, reviews, time_ms FROM anki_daily ORDER BY date")
+daily["date"] = pd.to_datetime(daily.date)
+hsk_daily = daily[daily.deck.str.contains("HSK", na=False)]
 
-# Get HSK data
-hsk_deck_id = decks[decks.name.str.contains("Mandarin: Vocabulary::HSK")].id.iloc[0]
-
-hsk_cards = cards[cards.did == hsk_deck_id].rename(columns={"id": "cid"})
-hsk_notes = notes[notes.id.isin(hsk_cards.nid)].rename(columns={"id": "nid"})
-hsk_notes = hsk_notes.assign(HSK=hsk_notes.tags.str.extract("(HSK\d)"))
-hsk_notes = hsk_notes.drop(columns=["tags"])
-hsk_revlog = revlog[revlog.cid.isin(hsk_cards.cid)]
-
-hsk_df = pd.merge(left=hsk_cards, right=hsk_notes, on="nid")
-hsk_detailed_revlog = pd.merge(left=hsk_df, right=hsk_revlog, on="cid")
-
-# Info about Anki
-st.write("Anki is an app I use every day to learn chinese vocabulary.")
-st.header("Overall metrics")
-overall_metrics = st.columns(3)
-overall_metrics[0].metric(label="Cards reviewed", value=len(hsk_detailed_revlog))
-overall_metrics[1].metric(
-    label="Current streak",
-    value=f"{hsk_detailed_revlog['id'].dt.date.nunique():.0f} days",
-)
-
-total_time_spent = hsk_detailed_revlog["time"].astype(int).sum() // 1000
-overall_metrics[2].metric(
-    label="Total time spent",
-    value=f"{total_time_spent // 3600:.0f}h {(total_time_spent // 60) % 60:.0f}min",
-)
+st.header("Overall metrics (HSK deck)")
+total_time = hsk_daily.time_ms.sum() // 1000
+for col, label, value in zip(
+    st.columns(3),
+    ["Cards reviewed", "Days studied", "Total time spent"],
+    [
+        f"{hsk_daily.reviews.sum():,}",
+        f"{hsk_daily.date.nunique()} days",
+        f"{total_time // 3600}h {(total_time // 60) % 60}min",
+    ],
+):
+    col.metric(label, value)
 
 st.header("HSK progress")
-hsk_metrics = st.columns(6)
-for i, hsk_level in enumerate(hsk_df.HSK.dropna().unique()):
-    hsk_df_ = hsk_df[hsk_df.HSK == hsk_level]
-    hsk_metrics[i].metric(
-        label=hsk_level, value=f"{len(hsk_df_[hsk_df_.ivl == 200]) / len(hsk_df_):.0%}"
-    )
+progress = query("SELECT hsk, cards, mature_cards FROM anki_hsk_progress ORDER BY hsk")
+for col, row in zip(st.columns(len(progress)), progress.itertuples()):
+    col.metric(row.hsk, f"{row.mature_cards / row.cards:.0%}",
+               delta=f"{row.mature_cards}/{row.cards} mature", delta_color="off")
 
-
-# Display metrics
-# Day changes at 3am
-history_plot = (
-    alt.Chart(hsk_detailed_revlog[["id"]] - pd.Timedelta("3H"))
-    .mark_point(color=st.secrets["theme"]["primaryColor"], size=5, clip=True)
+history = (
+    alt.Chart(hsk_daily.groupby("date", as_index=False).reviews.sum())
+    .mark_point(color=PRIMARY, size=5, clip=True)
     .encode(
-        x=alt.X(
-            "yearmonthdate(id):T",
-            title="",
-            axis=alt.Axis(format="%Y", tickCount="year", grid=True),
-        ),
-        y=alt.Y("count():Q", title="Cards Reviewed"),
+        x=alt.X("yearmonthdate(date):T", title="",
+                axis=alt.Axis(format="%Y", tickCount="year", grid=True)),
+        y=alt.Y("reviews:Q", title="Cards Reviewed"),
+        tooltip=["date", "reviews"],
     )
+    .interactive(bind_y=False)
 )
-st.altair_chart(history_plot, use_container_width=True, theme="streamlit")
+st.altair_chart(history, width="stretch", theme="streamlit")
 
-
-cumulative_hsk = hsk_detailed_revlog.drop_duplicates(subset=["cid"])
-cumulative_hsk = cumulative_hsk.dropna(subset=["HSK"])
-cumulative_hsk = cumulative_hsk.assign(
-    cumcount=(cumulative_hsk.sort_values(by="id").groupby("HSK").cumcount())
-)
-
-hsk_plot = (
-    alt.Chart(cumulative_hsk)
+cumulative = query(
+    "SELECT date, hsk, cards_seen FROM anki_hsk_cumulative ORDER BY date")
+cumulative["date"] = pd.to_datetime(cumulative.date)
+chart = (
+    alt.Chart(cumulative)
     .mark_line()
     .encode(
-        x=alt.X(
-            "yearmonthdate(id):T",
-            title="",
-            axis=alt.Axis(format="%Y", tickCount="year", grid=True),
-        ),
-        y=alt.Y("cumcount:Q", title="Cumulative cards"),
-        color="HSK",
+        x=alt.X("yearmonthdate(date):T", title="",
+                axis=alt.Axis(format="%Y", tickCount="year", grid=True)),
+        y=alt.Y("cards_seen:Q", title="Cumulative cards seen"),
+        color=alt.Color("hsk:N", title="HSK level",
+                        legend=alt.Legend(orient="top")),
+        tooltip=["date", "hsk", "cards_seen"],
     )
 )
-st.altair_chart(hsk_plot, use_container_width=True, theme="streamlit")
+st.altair_chart(chart, width="stretch", theme="streamlit")

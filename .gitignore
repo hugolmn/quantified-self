@@ -1,11 +1,11 @@
 .streamlit/*
+!.streamlit/config.toml
 **/.ipynb_checkpoints/*
 __pycache__/*
 **/__pycache__/*
 data/*
 *credentials.json
 *.crt
-*.ipynb
-*.txt
 *.db
-**.csv
+*.sqlite
+*.sqlite.gz

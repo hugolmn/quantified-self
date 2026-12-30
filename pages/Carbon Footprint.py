@@ -1,90 +1,46 @@
-import numpy as np
+"""Carbon footprint page: car, train and plane (serving aggregates)."""
+
+import altair as alt
 import pandas as pd
 import streamlit as st
-import altair as alt
-import io
-import zipfile
-from utils import find_file_id, download_file, load_gsheet
 
+from utils import freshness_caption, load_css, query
 
-def load_car_data() -> pd.DataFrame:
-    vehicle_df_list = []
-    for vehicle in ["vehicle-1", "vehicle-2"]:
-        file_id = find_file_id(f"name contains '{vehicle}'")[0]["id"]
+st.set_page_config(layout="wide")
+load_css()
+st.title("Carbon Footprint")
+st.caption("Car: Fuelio log, 2.28 kg CO2/litre halved for load factor. "
+           "Train/plane: sheet factors.")
+freshness_caption("train")
 
-        # Download zip archive from google drive
-        zip_archive = download_file(file_id)
-        # Create zipfile object using zipfile library for zip file handling
-        zipfile_object = zipfile.ZipFile(zip_archive)
-        # Open first file found in zip archive
-        csv = zipfile_object.read(zipfile_object.filelist[0])
-
-        df = pd.read_csv(io.StringIO(csv.decode("utf-8")), skiprows=4)
-        df = df.loc[: df[df.Data.str.startswith("## CostCategories")].index[0] - 1]
-        df = df[["Data", "Odo (km)", "Fuel (litres)", "Full"]]
-        df.columns = ["Date", "Odo", "Fuel", "Full"]
-
-        df = df.assign(
-            Date=pd.to_datetime(df.Date),
-            Odo=df.Odo.astype(float),
-            Fuel=df.Fuel.astype(float),
-            Full=df.Full.astype("category"),
-        )
-        df = df.sort_values("Date")
-        df = df.assign(Distance=df["Odo"].astype(float).diff())
-        df = df.reset_index(drop=True)
-
-        df["Fuel Level"] = np.where(df.Full == "1", 50, df.Fuel)
-        df["Fuel Burn"] = df.Fuel - (df["Fuel Level"] - df["Fuel Level"].shift())
-
-        df["Efficiency"] = df["Fuel Burn"] / (
-            df.Distance / 100
-        )  # Fuel consumption per 100km
-        df["Carbon_Footprint"] = (
-            df["Fuel Burn"] * 2.28 / 2
-        )  # One liter of gasoline yields 2.28kg of CO2, divided by 2 for load factor
-
-        df = df.iloc[1:]  # Dropping first row: initial fuel level
-
-        vehicle_df_list.append(df)
-
-    vehicle_df = pd.concat(vehicle_df_list)
-    return vehicle_df
-
-
-def load_transport(transport_name: str) -> pd.DataFrame:
-    if transport_name == "Car":
-        df = load_car_data()
-    else:
-        file_id = find_file_id(f"name contains '{transport_name}'")[0]["id"]
-        df = load_gsheet(file_id, transport_name)
-
-    df = df[["Date", "Distance", "Carbon_Footprint"]]
-    df = df.assign(
-        Date=pd.to_datetime(df.Date),
-        Distance=df.Distance.astype(float).round(),
-        Carbon_Footprint=df.Carbon_Footprint.astype(float).round(),
-    )
-    return df.assign(Transport=transport_name)
-
-
-car = load_transport("Car")
-train = load_transport("Train")
-plane = load_transport("Plane")
-
-df = pd.concat([car, train, plane])
-df = df[df.Date < pd.Timestamp.now()]
+car = query("SELECT date, distance_km AS Distance, carbon_kg AS Carbon_Footprint"
+            " FROM car_fuel WHERE distance_km IS NOT NULL")
+train = query('SELECT Date AS date, Distance, Carbon_Footprint FROM train_trips')
+plane = query('SELECT Date AS date, Distance, Carbon_Footprint FROM plane_trips')
+frames = []
+for frame, transport in [(car, "Car"), (train, "Train"), (plane, "Plane")]:
+    frame = frame.assign(date=pd.to_datetime(frame.date), Transport=transport)
+    frames.append(frame[["date", "Distance", "Carbon_Footprint", "Transport"]])
+df = pd.concat(frames)
+df = df[df.date < pd.Timestamp.now()]
 
 chart = (
     alt.Chart(df)
     .mark_bar()
     .encode(
-        x=alt.X("year(Date):T", title="Year"),
-        y=alt.Y("sum(Carbon_Footprint):Q", title="Carbon Footprint (kg CO2)"),
-        color=alt.Color("Transport:N"),
+        x=alt.X("year(date):T", title="Year"),
+        y=alt.Y("sum(Carbon_Footprint):Q",
+                title="Carbon Footprint (kg CO2)"),
+        color=alt.Color("Transport:N", legend=alt.Legend(orient="top")),
+        tooltip=[alt.Tooltip("year(date):O", title="Year"), "Transport",
+                 alt.Tooltip("sum(Carbon_Footprint):Q", format=",.0f"),
+                 alt.Tooltip("sum(Distance):Q", title="Distance (km)",
+                             format=",.0f")],
     )
 )
+st.altair_chart(chart, width="stretch", theme="streamlit")
 
-st.title("Carbon Footprint")
-
-st.altair_chart(chart, use_container_width=True, theme="streamlit")
+totals = df.groupby("Transport")[["Distance", "Carbon_Footprint"]].sum()
+for col, (transport, row) in zip(st.columns(3), totals.iterrows()):
+    col.metric(transport, f"{row.Carbon_Footprint:,.0f} kg CO2",
+               delta=f"{row.Distance:,.0f} km", delta_color="off")

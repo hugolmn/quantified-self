@@ -1,50 +1,43 @@
-"""
-Weight page.
-"""
-import streamlit as st
+"""Weight page: multi-source consolidated weight."""
+
 import altair as alt
-import numpy as np
-import seaborn as sns
-from utils import load_css, get_garmin_data
+import pandas as pd
+import streamlit as st
+
+from utils import PRIMARY, freshness_caption, load_css, query
+
 st.set_page_config(layout="wide")
 load_css()
+st.title("Weight")
+freshness_caption("consolidated_daily")
 
-st.title('Weight')
-
-# Get Weight data
-weight_df = get_garmin_data("""SELECT date, weight FROM weight""").copy()
-
-# Display points
-weight_points = alt.Chart(weight_df).mark_point(color='#FFFFFF').encode(
-    x=alt.X(
-        'date:T',
-        title='',
-        axis=alt.Axis(
-            format='%Y',
-            tickCount='year',
-            grid=True
-        )
-    ),
-    y=alt.Y(
-        'weight',
-        title='Weight (kg)',
-        scale=alt.Scale(zero=False)
-    ),
-    tooltip=[
-        alt.Tooltip('date:T', title='Date'),
-        alt.Tooltip('weight', title='Weight'),
-    ]
+weight = query(
+    "SELECT date, weight_kg AS weight, weight_source FROM daily_consolidated"
+    " WHERE weight_kg IS NOT NULL ORDER BY date"
 )
-# Display line
-# weight_chart = alt.Chart(weight_df).mark_line(color=st.secrets["theme"]['primaryColor'], interpolate='basis').encode(
-#     x=alt.X('date:T', title=''),
-#     y=alt.Y('weight', axis=alt.Axis(format=''),scale=alt.Scale(zero=False))
-# )
+weight["date"] = pd.to_datetime(weight.date)
+weight["rolling_median"] = weight.weight.rolling(
+    30, min_periods=1, center=True).median()
 
-# Display chart in streamlit
-st.altair_chart(
-    # weight_points + weight_chart,
-    weight_points,
-    use_container_width=True,
-    theme='streamlit'
+latest = weight.iloc[-1]
+st.metric("Latest", f"{latest.weight:.1f} kg",
+          delta=f"{latest.date.date()} · {latest.weight_source}",
+          delta_color="off")
+
+points = (
+    alt.Chart(weight)
+    .mark_point(color="#FFFFFF", size=10)
+    .encode(
+        x=alt.X("date:T", title="",
+                axis=alt.Axis(format="%Y", tickCount="year", grid=True)),
+        y=alt.Y("weight:Q", title="Weight (kg)", scale=alt.Scale(zero=False)),
+        tooltip=["date", alt.Tooltip("weight:Q", format=".1f"), "weight_source"],
+    )
+    .interactive(bind_y=False)
 )
+trend = (
+    alt.Chart(weight)
+    .mark_line(color=PRIMARY, interpolate="basis")
+    .encode(x=alt.X("date:T"), y=alt.Y("rolling_median:Q", title=""))
+)
+st.altair_chart(points + trend, width="stretch", theme="streamlit")
