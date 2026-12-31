@@ -1,0 +1,41 @@
+name: CI
+
+"on":
+  push:
+  pull_request:
+
+jobs:
+  repo-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+      - name: Root tests (serving builder, Spotify poller)
+        run: uv run --no-project --with pytest --python 3.12 pytest tests/ pipelines/spotify/tests/ -q
+
+  garmin-collector:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pipelines/garmin
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+      - name: Sync environment
+        run: uv sync --locked
+      - name: Ruff check
+        run: uv run ruff check .
+      - name: Ruff format (enforced scope)
+        run: uv run ruff format --check src/diagnostics.py src/diagnostics_adapter.py src/bilan.py scripts tests
+      - name: ty (enforced scope)
+        run: uv run ty check src/diagnostics.py src/diagnostics_adapter.py src/bilan.py scripts tests
+      - name: pytest with coverage
+        run: uv run pytest
+      - name: pip-audit (locked dependencies)
+        run: |
+          uv export --locked --format requirements.txt --no-hashes --no-emit-project > /tmp/requirements-audit.txt
+          uvx pip-audit --requirement /tmp/requirements-audit.txt --disable-pip --no-deps
