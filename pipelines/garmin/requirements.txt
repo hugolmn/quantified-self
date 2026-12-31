@@ -1,0 +1,5 @@
+# Aucune dépendance externe : bibliothèque standard Python 3.11+ uniquement.
+# fitparse n'a servi qu'à l'exploration initiale de l'export (17/12/2026) ;
+# le parseur FIT de production est src/export/analyse_fit.py.
+# dynamic_credentials est injecté par le runtime Muse (clé API du coffre).
+# fitparse>=1.2  # exploration seulement, non requis en production

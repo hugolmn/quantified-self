@@ -1,0 +1,9 @@
+{
+  "contract": "garmin_raw_manifest",
+  "version": 1,
+  "kind": "manifest",
+  "description": "bundles/MANIFESTE-MENSUEL.json: monotonic months, unique inner paths, sha256/size per inner file and bundle, counts/bytes reconcile, raw = bundled + explained exclusions. Enforced by contracts.validators.validate_raw_manifest.",
+  "required": ["dataset", "raw_file_count", "bundles"],
+  "bundle_required": ["month", "file", "size", "sha256", "inner_file_count", "inner_total_bytes", "inner_files"],
+  "inner_required": ["path", "size", "sha256"]
+}

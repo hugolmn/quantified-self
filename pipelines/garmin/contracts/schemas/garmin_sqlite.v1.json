@@ -1,0 +1,192 @@
+{
+  "contract": "garmin_sqlite",
+  "version": 1,
+  "kind": "sqlite",
+  "description": "Derived Garmin SQLite (data/processed/garmin.sqlite). Schema-only check, opened read-only; raw_json columns carry the immutable producer payloads.",
+  "tables": {
+    "activities": {
+      "columns": {
+        "activity_id": "INTEGER",
+        "start_local": "TEXT",
+        "start_gmt": "TEXT",
+        "type_key": "TEXT",
+        "name": "TEXT",
+        "distance_m": "REAL",
+        "duration_s": "REAL",
+        "summary_json": "TEXT",
+        "detail_json": "TEXT",
+        "workouts_json": "TEXT",
+        "fit_file": "TEXT",
+        "fit_size": "INTEGER",
+        "fit_sha256": "TEXT",
+        "revision_detected_at": "TEXT",
+        "last_update_date": "TEXT"
+      }
+    },
+    "biometrics_history": {
+      "columns": {
+        "date": "TEXT",
+        "field": "TEXT",
+        "value": "REAL",
+        "raw_json": "TEXT"
+      }
+    },
+    "blood_pressure": {
+      "columns": {
+        "measured_local": "TEXT",
+        "systolic": "INTEGER",
+        "diastolic": "INTEGER",
+        "pulse": "INTEGER",
+        "raw_json": "TEXT"
+      }
+    },
+    "courses": {
+      "columns": {
+        "name": "TEXT",
+        "created_date": "TEXT",
+        "updated_date": "TEXT",
+        "elevation_gain_m": "REAL",
+        "elevation_loss_m": "REAL",
+        "raw_json": "TEXT"
+      }
+    },
+    "daily": {
+      "columns": {
+        "date": "TEXT",
+        "steps": "INTEGER",
+        "steps_distance_m": "REAL",
+        "floors": "INTEGER",
+        "calories_total": "REAL",
+        "calories_active": "REAL",
+        "hr_min": "INTEGER",
+        "hr_max": "INTEGER",
+        "hr_resting": "INTEGER",
+        "intensity_moderate": "INTEGER",
+        "intensity_vigorous": "INTEGER",
+        "stress_avg": "REAL",
+        "body_battery_charged": "INTEGER",
+        "body_battery_drained": "INTEGER",
+        "body_battery_max": "INTEGER",
+        "hydration_ml": "INTEGER",
+        "respiration_avg": "REAL",
+        "sleep_seconds": "INTEGER",
+        "sleep_deep_seconds": "INTEGER",
+        "sleep_rem_seconds": "INTEGER",
+        "sleep_score": "INTEGER",
+        "weight_g": "REAL",
+        "vo2max": "REAL"
+      }
+    },
+    "gear": {
+      "columns": {
+        "gear_pk": "INTEGER",
+        "model": "TEXT",
+        "type": "TEXT",
+        "status": "TEXT",
+        "date_begin": "TEXT",
+        "date_end": "TEXT",
+        "retired_date": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "gear_activities": {
+      "columns": {
+        "gear_pk": "INTEGER",
+        "activity_id": "INTEGER"
+      }
+    },
+    "health_day": {
+      "columns": {
+        "endpoint": "TEXT",
+        "date": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "health_range": {
+      "columns": {
+        "endpoint": "TEXT",
+        "start": "TEXT",
+        "end": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "health_snapshots": {
+      "columns": {
+        "date": "TEXT",
+        "name": "TEXT",
+        "type": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "intraday_hr": {
+      "columns": {
+        "ts_utc": "INTEGER",
+        "bpm": "INTEGER",
+        "source": "INTEGER"
+      }
+    },
+    "intraday_stress": {
+      "columns": {
+        "ts_utc": "INTEGER",
+        "stress_level": "INTEGER",
+        "source": "INTEGER"
+      }
+    },
+    "personal_records": {
+      "columns": {
+        "record_id": "INTEGER",
+        "activity_id": "INTEGER",
+        "type": "TEXT",
+        "value": "REAL",
+        "current": "INTEGER",
+        "confirmed": "INTEGER",
+        "start_gmt": "TEXT",
+        "created_date": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "snapshots": {
+      "columns": {
+        "name": "TEXT",
+        "date": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "uds_activity_only": {
+      "columns": {
+        "date": "TEXT",
+        "distance_m": "INTEGER",
+        "calories_total": "REAL",
+        "calories_active": "REAL",
+        "raw_json": "TEXT"
+      }
+    },
+    "user_goals": {
+      "columns": {
+        "category": "TEXT",
+        "type": "TEXT",
+        "start_date": "TEXT",
+        "end_date": "TEXT",
+        "goal_value": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "workouts_saved": {
+      "columns": {
+        "workout_id": "INTEGER",
+        "name": "TEXT",
+        "sport_key": "TEXT",
+        "created_date": "TEXT",
+        "updated_date": "TEXT",
+        "raw_json": "TEXT"
+      }
+    },
+    "zones": {
+      "columns": {
+        "kind": "TEXT",
+        "sport": "TEXT",
+        "raw_json": "TEXT"
+      }
+    }
+  }
+}

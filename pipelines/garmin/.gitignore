@@ -1,0 +1,73 @@
+# --- Sensitive: never track ---
+.env
+.env.*
+!.env.example
+*credential*
+*secret*
+*token*
+*password*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.netrc
+*cookie*
+*session*
+*.keystore
+
+# --- Personal / account data ---
+data/
+exports/
+account*/
+personal*/
+*.sqlite
+*.sqlite3
+*.db
+*.parquet
+
+# --- Large / regenerable ---
+bundles/
+outputs/
+output/
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.gz
+*.csv
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.mp4
+*.mov
+*.bin
+*.fit
+# Named test fixtures may be force-added explicitly if ever needed.
+
+# --- Runtime state & diagnostics (never tracked, never mirrored) ---
+state/
+last-run.json
+last-run.md
+runs.jsonl
+*.log
+*.lock
+
+# --- Tooling caches / environments ---
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.ty_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.DS_Store
+
+# uv.lock is source, not a runtime lock
+!uv.lock

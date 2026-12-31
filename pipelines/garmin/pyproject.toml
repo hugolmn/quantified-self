@@ -1,0 +1,67 @@
+[project]
+name = "garmin-archive"
+version = "0.1.0"
+description = "Garmin personal data archive (stdlib only; dynamic_credentials injected by Muse runtime)"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff==0.17.8",
+    "ty==1.5.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+extend-exclude = [".venv"]
+# Legacy scripts baselined 2026-12-21, listed one by one so new
+# modules (diagnostics.py, bilan.py) are enforced from day one.
+exclude = [
+  "src/archive_garmin.py", "src/build_sqlite.py", "src/bundle_garmin.py",
+  "src/check_activity_edits.py", "src/daily_garmin.py",
+  "src/garmin_api.py", "src/garmin_lock.py", "src/sync_to_drive.py",
+  "src/export",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "D", "ANN", "PTH", "SIM"]
+ignore = ["D107", "D203", "D213"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_*.py" = ["D", "ANN", "PTH"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-m 'not integration and not live' --cov --cov-report=term-missing -p no:cacheprovider"
+markers = [
+  "unit: fast offline unit tests (default)",
+  "integration: local integration tests (opt-in)",
+  "live: tests hitting live services (opt-in, never default)",
+]
+strict_markers = true
+strict_config = true
+
+[tool.coverage.run]
+branch = true
+source = ["src", "contracts"]
+omit = ["tests/*", ".venv/*", "*/test_*.py"]
+
+[tool.coverage.report]
+show_missing = true
+# No blanket fail_under: legacy baselined code would fail today.
+# Coverage is reported honestly; add a scoped threshold per project
+# once its enforced scope is meaningfully covered.
